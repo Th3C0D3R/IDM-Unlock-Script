@@ -15,12 +15,18 @@ IDM Patcher is a Python-based tool that performs binary patching on executable f
 
 ## 🚀 Usage
 
+Place the patcher in the IDM installation directory, alongside `IDMan.exe`.
+
+- **Python script** — Copy `idmPatcher.py` and `registry.reg` into that directory. Copy `delMData.ps1` there as well if you plan to use the cleanup option.
+- **Standalone executable** — Copy `idmPatcher.exe` into that directory. It includes `registry.reg` and `delMData.ps1`.
+
 ### Basic Syntax
 
-Run the patcher from the directory containing `IDMan.exe`.
+Open a terminal in the IDM installation directory and use the command for the version you copied.
 
-```bash
+```powershell
 python idmPatcher.py [OPTIONS]
+.\idmPatcher.exe [OPTIONS]
 ```
 
 ### Parameters
@@ -29,6 +35,7 @@ python idmPatcher.py [OPTIONS]
 |-----------|-------------|
 | `--dry-run` | Preview the patches without changing files or the registry |
 | `--overwrite` or `-o` | Patch the executable in place without creating a backup |
+| `--clean-license-data` | Run `delMData.ps1` to remove IDM license data for the current Windows user |
 
 ### Examples
 
@@ -47,6 +54,14 @@ This backs up the executable as `IDMan.exe.bak` and patches `IDMan.exe` in place
 ```bash
 python idmPatcher.py --overwrite
 ```
+
+**Clean license data**
+
+```powershell
+python idmPatcher.py --clean-license-data
+```
+
+For the standalone executable, run `.\idmPatcher.exe --clean-license-data`. Cleanup reports its result and exits with `0` when it removes data, `3` when it finds nothing, or `1` on a cleanup error.
 
 ## 🔨 Building an Executable
 
@@ -67,7 +82,7 @@ pyinstaller idmPatcher.spec
 
 Or manually:
 ```bash
-pyinstaller --onefile --console --add-data "registry.reg:." --name idmPatcher idmPatcher.py
+pyinstaller --onefile --console --add-data "registry.reg:." --add-data "delMData.ps1:." --name idmPatcher idmPatcher.py
 ```
 
 The executable will be created in the `dist/` directory.

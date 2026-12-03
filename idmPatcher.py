@@ -163,11 +163,28 @@ def import_registry_if_needed():
     subprocess.run([str(reg_exe), "import", str(registry_path)], check=True)
 
 
+def clean_license_data():
+    script_path = Path(__file__).resolve().with_name("delMData.ps1")
+    powershell = (
+        Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    )
+    return subprocess.run(
+        [str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+         "-File", str(script_path)],
+    ).returncode
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Patch IDMan.exe in the current directory.")
+    parser = argparse.ArgumentParser(description="Patch IDMan.exe or clean IDM license data.")
     parser.add_argument("--dry-run", action="store_true", help="Preview without making any changes.")
     parser.add_argument("--overwrite", "-o", action="store_true", help="Overwrite without creating a backup.")
+    parser.add_argument("--clean-license-data", action="store_true", help="Run the license data cleanup and exit.")
     args = parser.parse_args()
+
+    if args.clean_license_data:
+        if args.dry_run or args.overwrite:
+            parser.error("--clean-license-data cannot be combined with --dry-run or --overwrite")
+        return clean_license_data()
 
     exe_path = Path.cwd() / "IDMan.exe"
     if not exe_path.is_file():
@@ -223,6 +240,6 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
     except (OSError, subprocess.CalledProcessError) as error:
         sys.exit(f"Error: {error}")
