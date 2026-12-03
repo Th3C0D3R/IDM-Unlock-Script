@@ -5,7 +5,7 @@ a = Analysis(
     ['idmPatcher.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[('registry.reg', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

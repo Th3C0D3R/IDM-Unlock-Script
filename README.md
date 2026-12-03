@@ -11,40 +11,41 @@ A binary patching tool that applies specific byte pattern modifications to execu
 IDM Patcher is a Python-based tool that performs binary patching on executable files by searching for specific byte patterns and replacing them with modified sequences. The tool supports wildcard pattern matching and can operate in both dry-run and actual patching modes.
 
 ### Supported Versions:
-- 6.42 Build 63 -> 6.43 Build 16
+- 6.42 Build 63 -> 6.43 Build 19
 
 ## 🚀 Usage
 
 ### Basic Syntax
 
+Run the patcher from the directory containing `IDMan.exe`.
+
 ```bash
-python idmPatcher.py <file.exe> [OPTIONS]
+python idmPatcher.py [OPTIONS]
 ```
 
 ### Parameters
 
 | Parameter | Description |
 |-----------|-------------|
-| `<file.exe>` | **(Required)** Path to the executable file to patch |
-| `--dry-run` | Run in simulation mode - shows what would be patched without modifying the file |
-| `--overwrite` or `-o` | Overwrite the original file instead of creating a new `.xex` file |
+| `--dry-run` | Preview the patches without changing files or the registry |
+| `--overwrite` or `-o` | Patch the executable in place without creating a backup |
 
 ### Examples
 
 **Dry-run mode (preview changes):**
 ```bash
-python idmPatcher.py IDMan.exe --dry-run
+python idmPatcher.py --dry-run
 ```
 
-**Patch and create new file:**
+**Back up and patch in place**
 ```bash
-python idmPatcher.py IDMan.exe
+python idmPatcher.py
 ```
-This creates `IDMan.xex` with the patches applied.
+This backs up the executable as `IDMan.exe.bak` and patches `IDMan.exe` in place. If a backup already exists, the patcher adds a numeric suffix. Both patching modes import `registry.reg` when `nLst` is missing or differs from `1`.
 
-**Patch and overwrite original:**
+**Patch in place without a backup**
 ```bash
-python idmPatcher.py IDMan.exe --overwrite
+python idmPatcher.py --overwrite
 ```
 
 ## 🔨 Building an Executable
@@ -66,7 +67,7 @@ pyinstaller idmPatcher.spec
 
 Or manually:
 ```bash
-pyinstaller --onefile --console --name idmPatcher idmPatcher.py
+pyinstaller --onefile --console --add-data "registry.reg:." --name idmPatcher idmPatcher.py
 ```
 
 The executable will be created in the `dist/` directory.

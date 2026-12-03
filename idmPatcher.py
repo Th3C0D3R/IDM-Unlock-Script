@@ -1,4 +1,8 @@
+import argparse
+import os
+import subprocess
 import sys
+from itertools import count
 from pathlib import Path
 
 # 001202E4
@@ -61,16 +65,16 @@ PATCHES = [
         "8D 4C 24 18 E8 ?? ?? ?? ?? 3B EB 74 09 90 90 90 90 90 90 90 90 90 8B 8C 24 DC 00 00 00 64 89 0D 00 00 00 00 59 5F 5E 5D 5B 8B 8C 24 C4 00 00 00 33 CC E8 ?? ?? ?? ?? 81 C4 D4 00 00 00 C3",
     ),#Patch 14
     (
-		"00 ?? FF 15 ?? ?? ?? 00 85 C0 74 0C 8B ?? E8 ?? ?? FF FF E9",
-		"00 ?? FF 15 ?? ?? ?? 00 85 C0 EB 0C 90 90 90 90 90 90 90 E9",
+		"?? ?? ?? 00 85 C0 74 0C 8B CE E8 ?? ?? FF FF E9 ??",
+		"?? ?? ?? 00 85 C0 EB 0C 90 90 90 90 90 90 90 E9 ??",
     ),#Patch 15
     (
         "EB 1E 83 7C 24 24 06 75 21 83 3D ?? ?? ?? 00 00 75 18",
         "EB 1E 83 7C 24 24 06 EB 21 83 3D ?? ?? ?? 00 00 75 18"
     ),#Patch 16
     (
-        "C6 45 FC 00 8D 8D ?? 04 00 00 E8 ?? ?? ?? ?? F6 86 84 00 00 00 08 75 ?? 83 3D ?? ?? ?? ?? 00 74 ?? E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
-        "C6 45 FC 00 8D 8D ?? 04 00 00 E8 ?? ?? ?? ?? F6 86 84 00 00 00 08 EB ?? 83 3D ?? ?? ?? ?? 00 74 ?? E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??"
+        "E8 ?? ?? ?? ?? F6 86 84 00 00 00 08 75 ?? 83 3D ?? ?? ?? ?? 00 74 ?? E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+        "E8 ?? ?? ?? ?? F6 86 84 00 00 00 08 EB ?? 83 3D ?? ?? ?? ?? 00 74 ?? E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??"
     )#Patch 17
 ]
 
@@ -123,27 +127,60 @@ def apply_patch(data, search_bytes, search_mask, replace_bytes, replace_mask):
     return bytes(data), count
 
 
+def back_up_executable(exe_path, data):
+    backup_path = exe_path.with_name(f"{exe_path.name}.bak")
+    for index in count(1):
+        try:
+            backup = backup_path.open("xb")
+        except FileExistsError:
+            backup_path = exe_path.with_name(f"{exe_path.name}.bak.{index}")
+            continue
+
+        try:
+            with backup:
+                backup.write(data)
+        except OSError:
+            backup_path.unlink(missing_ok=True)
+            raise
+        print(f"Backup: {backup_path}")
+        return
+
+
+def import_registry_if_needed():
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"SOFTWARE\DownloadManager") as key:
+            value, _ = winreg.QueryValueEx(key, "nLst")
+    except FileNotFoundError:
+        value = None
+
+    if value == 1:
+        return
+
+    registry_path = Path(__file__).resolve().with_name("registry.reg")
+    reg_exe = Path(os.environ["SystemRoot"]) / "System32" / "reg.exe"
+    subprocess.run([str(reg_exe), "import", str(registry_path)], check=True)
+
+
 def main():
-    if len(sys.argv) < 2:
-        print(f"Usage: {sys.argv[0]} <file.exe> [--dry-run]")
-        sys.exit(1)
+    parser = argparse.ArgumentParser(description="Patch IDMan.exe in the current directory.")
+    parser.add_argument("--dry-run", action="store_true", help="Preview without making any changes.")
+    parser.add_argument("--overwrite", "-o", action="store_true", help="Overwrite without creating a backup.")
+    args = parser.parse_args()
 
-    exe_path = Path(sys.argv[1])
-    dry_run = "--dry-run" in sys.argv
-    overwrite = "--overwrite" in sys.argv or "-o" in sys.argv
+    exe_path = Path.cwd() / "IDMan.exe"
+    if not exe_path.is_file():
+        parser.exit(1, f"File not found: {exe_path}\n")
 
-    if not exe_path.exists():
-        print("File not found.")
-        sys.exit(1)
-        
     print(f"Source EXE: {exe_path}")
-
     data = exe_path.read_bytes()
-    total_matches = 0
-    
-    
+    if args.dry_run:
+        print("Dry-run mode ON\n")
+    elif not args.overwrite:
+        back_up_executable(exe_path, data)
 
-    print("Dry-run mode ON\n" if dry_run else "")
+    total_matches = 0
 
     for idx, (search, replace) in enumerate(PATCHES, 1):
         search_bytes, search_mask = parse_pattern(search)
@@ -153,7 +190,7 @@ def main():
             print(f"[!] Patch {idx}: search/replace length mismatch")
             continue
 
-        if dry_run:
+        if args.dry_run:
             count = scan_pattern(data, search_bytes, search_mask)
             print(f"[=] Patch {idx}: would apply {count} time(s)")
         else:
@@ -168,28 +205,24 @@ def main():
 
         total_matches += count
 
-    if dry_run:
-        if not overwrite:
-            path = exe_path.with_suffix(".xex")
-            print(f"Destination EXE: {path}")
-        else:
-            print(f"Destination EXE: {exe_path}")
-        print(f"✔  Dry-run complete. Total matches found: {total_matches}")
-        print("✔  No files were modified.")
+    if args.dry_run:
+        print(f"Destination EXE: {exe_path}")
+        print(f"Dry-run complete. Total matches found: {total_matches}")
+        print("No files or registry values were modified.")
         return
 
     if total_matches > 0:
-        print(f"\n✔  Done. Total patches applied: {total_matches}")
-        if overwrite:
-            exe_path.write_bytes(data)
-            print(f"Patched EXE: {exe_path}")
-        else:
-            path = exe_path.with_suffix(".xex")
-            path.write_bytes(data)
-            print(f"Patched EXE: {path}")
+        exe_path.write_bytes(data)
+        print(f"\nDone. Total patches applied: {total_matches}")
+        print(f"Patched EXE: {exe_path}")
     else:
-        print("\n✖  No patterns matched. File not modified.")
+        print("\nNo patterns matched. The executable was not modified.")
+
+    import_registry_if_needed()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Error: {error}")
